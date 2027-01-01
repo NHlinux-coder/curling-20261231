@@ -1,14 +1,17 @@
-# Button & Brush — Curling: 6 Ends vs AI Skip, Curl + Sweeping Physics, Hammer Rules, Takeouts
+# Button & Brush — Regulation Curling: 8 Stones, 10 Ends, Club/Pro AI Skip or 2P Hotseat, Curl + Sweeping Physics, Hammer Rules, Takeouts
 
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/NHlinux-coder/curling-20261231/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/NHlinux-coder/curling-20261231/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125)
 
 [![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 
-A complete top-down curling match in the browser: you throw **RED** against
-the yellow AI skip over **6 ends** (extra end if tied), four stones each per
-end, last stone — the **hammer** — decided by the real rule: score and you
-give it up, blank the end and you keep it.
+A complete top-down curling match in the browser, in **Regulation** format by
+default: **8 stones each per end, 10 ends** (extra end if tied), last stone —
+the **hammer** — decided by the real rule: score and you give it up, blank
+the end and you keep it. A **Quick** format (4 stones, 6 ends) is one click
+away. You throw **RED** against the yellow AI skip at **Club** or **Pro**
+difficulty — Pro is steadier and calls takeouts earlier — or pick
+**2-player hotseat** and throw YELLOW for a friend on the same keyboard.
 
 Every delivery is a three-part shot. **Aim** with the mouse while a dotted
 arc previews the stone's predicted curl, including where it would come to
