@@ -60,6 +60,15 @@
   .panel th { color: #9fc3e2; font-family: "Arial Narrow", Arial, sans-serif; letter-spacing: .06em; }
   .panel td.red { color: #ff8b9a; font-family: "Arial Narrow", Arial, sans-serif; font-weight: 900; }
   .panel td.yellow { color: #ffd34d; font-family: "Arial Narrow", Arial, sans-serif; font-weight: 900; }
+  .pick { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px 0 2px; }
+  .pick .lbl { width: 100%; font: 800 12px "Arial Narrow", Arial, sans-serif; letter-spacing: .22em; color: #9fc3e2; }
+  .pick button {
+    font: 900 15px "Arial Narrow", Arial, sans-serif; letter-spacing: .05em; cursor: pointer;
+    color: #dbe9f5; background: rgba(255,255,255,.06); border: 1.5px solid rgba(159,195,226,.5);
+    border-radius: 999px; padding: 7px 16px;
+  }
+  .pick button.sel { background: #f4b41a; border-color: #ffd34d; color: #0d1b2e; }
+  .pick button:hover, .pick button:focus-visible { border-color: #ffd34d; outline: none; }
   .keys { font: 700 13.5px "Courier New", monospace; color: #9fc3e2; margin-top: 12px; line-height: 1.7; }
   .keys b { color: #eaf3fb; background: rgba(255,255,255,.12); border-radius: 4px; padding: 1px 6px; }
   @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
@@ -74,10 +83,22 @@
   </div>
 
   <section class="panel" id="panel-menu" aria-label="Main menu">
-    <div class="kicker">GRANITE CUP · 6 ENDS · HAMMER RULES</div>
+    <div class="kicker">GRANITE CUP · REGULATION 8 STONES · 10 ENDS</div>
     <h1>BUTTON <span class="amp">&amp;</span> BRUSH</h1>
-    <p>You throw <strong>RED</strong> against the yellow skip. Closest stone to the
-       button scores — every stone of yours inside theirs counts.</p>
+    <p>You throw <strong>RED</strong> against the yellow skip — or hand YELLOW to a
+       friend in 2-player hotseat. Closest stone to the button scores.</p>
+    <div class="pick" role="group" aria-label="Match format">
+      <span class="lbl">FORMAT</span>
+      <button type="button" data-mode="regulation" class="sel">REGULATION · 8 STONES · 10 ENDS</button>
+      <button type="button" data-mode="quick">QUICK · 4 STONES · 6 ENDS</button>
+    </div>
+    <div class="pick" role="group" aria-label="Opponent">
+      <span class="lbl">OPPONENT</span>
+      <button type="button" data-players="ai" class="sel">VS AI SKIP</button>
+      <button type="button" data-players="hotseat">2P HOTSEAT</button>
+      <button type="button" data-difficulty="club" class="sel">CLUB</button>
+      <button type="button" data-difficulty="pro">PRO</button>
+    </div>
     <button class="btn" id="btn-play" type="button">THROW FIRST STONE</button>
     <button class="btn ghost" id="btn-how" type="button">HOW TO PLAY</button>
     <div class="keys"><b>Mouse</b> aim · <b>A</b>/<b>D</b> curl · <b>Hold + release</b> weight · <b>Scrub</b> to sweep</div>
@@ -92,6 +113,7 @@
       <li><b>Sweep</b> while your stone slides: hold and scrub the brush in front of it (or hold <b>SPACE</b>). Sweeping carries the stone farther and holds its line.</li>
       <li><b>Scoring</b>: only the closest team scores, one per stone inside the opponent's best. Winner of an end gives up the <b>hammer</b> (last stone); blank an end to keep it.</li>
       <li>Short of the hog line or through the house, the stone comes off. <b>P</b> pause · <b>M</b> mute.</li>
+      <li><b>Regulation</b> is the full game: 8 stones each, 10 ends. <b>Quick</b> is 4 stones, 6 ends. The AI skip plays <b>Club</b> or <b>Pro</b> (steadier, earlier takeouts), or pick <b>2P hotseat</b> and take turns on one keyboard.</li>
     </ul>
     <button class="btn" id="btn-help-back" type="button">BACK TO THE ICE</button>
   </section>
