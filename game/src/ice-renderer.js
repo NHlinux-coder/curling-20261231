@@ -226,7 +226,7 @@
     line(g, -104, -60, -122, -70);
     // Head block + bristles.
     g.save();
-    g.rotate(0.5);
+    g.rotate(1.42);
     g.fillStyle = '#1b2c44';
     roundRect(g, -34, -11, 68, 17, 6); g.fill();
     g.fillStyle = brush.active ? '#ffd34d' : '#c8d6e2';
@@ -243,14 +243,14 @@
     for (var i = 1; i < trail.length; i++) {
       var p = trail[i], q = trail[i - 1];
       var age = Math.min(1, (now - p.t) / 9000);
-      var alpha = (1 - age) * (p.swept ? 0.55 : 0.20);
+      var alpha = (1 - age) * (p.swept ? 0.9 : 0.34);
       if (alpha <= 0.01) continue;
       g.strokeStyle = 'rgba(84,132,178,' + alpha * 0.55 + ')';
-      g.lineWidth = p.swept ? 20 : 11;
+      g.lineWidth = p.swept ? 24 : 13;
       g.lineCap = 'round';
       line(g, q.x, q.y, p.x, p.y);
       g.strokeStyle = 'rgba(255,255,255,' + alpha + ')';
-      g.lineWidth = p.swept ? 15 : 7;
+      g.lineWidth = p.swept ? 18 : 9;
       g.lineCap = 'round';
       line(g, q.x, q.y, p.x, p.y);
       if (p.swept) {
@@ -277,11 +277,14 @@
     g.fillText('BUTTON & BRUSH', 34, 52);
     g.fillStyle = '#9fc3e2';
     g.font = '700 16px "Arial Narrow", Arial, sans-serif';
-    g.fillText('C U R L I N G   ·   G R A N I T E   C U P', 36, 80);
+    g.fillText('C U R L I N G   ·   G R A N I T E   C U P', 36, 78);
+    g.fillStyle = '#ffd34d';
+    g.font = '900 17px "Arial Narrow", Arial, sans-serif';
+    g.fillText(st.modeLabel || 'REGULATION · 8 STONES · 10 ENDS', 36, 102);
 
     // Team panels with stones remaining as pips.
-    teamPanel(g, 430, 'RED', RED, st.score.red, st.stonesLeft.red, st.turn === 'red', st.hammer === 'red');
-    teamPanel(g, 690, 'YELLOW', YELLOW, st.score.yellow, st.stonesLeft.yellow, st.turn === 'yellow', st.hammer === 'yellow');
+    teamPanel(g, 430, 'RED', RED, st.score.red, st.stonesLeft.red, st.turn === 'red', st.hammer === 'red', st.stonesPerEnd || E.STONES_PER_END);
+    teamPanel(g, 690, 'YELLOW', YELLOW, st.score.yellow, st.stonesLeft.yellow, st.turn === 'yellow', st.hammer === 'yellow', st.stonesPerEnd || E.STONES_PER_END);
 
     // End + hammer readout.
     g.textAlign = 'center';
@@ -290,28 +293,29 @@
     g.fillText(st.extraEnd ? 'EXTRA END' : 'END', 1018, 38);
     g.fillStyle = '#ffd34d';
     g.font = '900 46px "Arial Narrow", Arial, sans-serif';
-    g.fillText(st.end + ' / ' + E.ENDS, 1018, 84);
+    g.fillText(st.end + ' / ' + (st.endsTotal || E.ENDS), 1018, 84);
     g.fillStyle = '#9fc3e2';
     g.font = '700 14px "Arial Narrow", Arial, sans-serif';
     g.fillText('HAMMER: ' + st.hammer.toUpperCase(), 1018, 106);
 
     // Per-end mini table on the far right.
     g.textAlign = 'left';
-    g.font = '700 14px "Courier New", monospace';
+    var endsTotal = st.endsTotal || E.ENDS;
+    g.font = '700 ' + (endsTotal > 6 ? 11.5 : 14) + 'px "Courier New", monospace';
     var rows = [['', 'R', 'Y']];
-    for (var i = 0; i < E.ENDS; i++) {
+    for (var i = 0; i < endsTotal; i++) {
       var rec = st.ends[i];
       rows.push([String(i + 1), rec ? String(rec.red) : '·', rec ? String(rec.yellow) : '·']);
     }
     rows.forEach(function (row, ri) {
       row.forEach(function (cell, ci) {
         g.fillStyle = ri === 0 ? '#9fc3e2' : ci === 1 ? '#ff8b9a' : ci === 2 ? '#ffd34d' : '#dbe9f5';
-        g.fillText(cell, 1124 + ci * 42, 26 + ri * 13.5);
+        g.fillText(cell, 1124 + ci * 42, 19 + ri * (endsTotal > 6 ? 9.2 : 13.5));
       });
     });
   }
 
-  function teamPanel(g, x, name, colour, score, left, active, hammer) {
+  function teamPanel(g, x, name, colour, score, left, active, hammer, perEnd) {
     g.save();
     if (active) {
       g.fillStyle = 'rgba(255,255,255,0.10)';
@@ -332,17 +336,18 @@
     g.font = '900 52px "Arial Narrow", Arial, sans-serif';
     g.fillText(String(score), x + 204, 66);
     // Stones still to throw.
-    for (var i = 0; i < E.STONES_PER_END; i++) {
+    var step = perEnd > 4 ? 17 : 26, pipR = perEnd > 4 ? 6.5 : 9;
+    for (var i = 0; i < perEnd; i++) {
       g.fillStyle = i < left ? colour : 'rgba(255,255,255,0.16)';
-      g.beginPath(); g.arc(x + 14 + i * 26, 88, 9, 0, 6.283); g.fill();
+      g.beginPath(); g.arc(x + 14 + i * step, 88, pipR, 0, 6.283); g.fill();
       g.fillStyle = 'rgba(0,0,0,0.28)';
-      g.beginPath(); g.arc(x + 14 + i * 26, 88, 3.4, 0, 6.283); g.fill();
+      g.beginPath(); g.arc(x + 14 + i * step, 88, pipR * 0.38, 0, 6.283); g.fill();
     }
     if (hammer) {
-      g.textAlign = 'left';
+      g.textAlign = 'right';
       g.fillStyle = colour;
       g.font = '900 14px "Arial Narrow", Arial, sans-serif';
-      g.fillText('⚒ HAMMER', x + 122, 93);
+      g.fillText('⚒ HAMMER', x + 204, 93);
     }
     g.restore();
   }
@@ -453,17 +458,17 @@
     var alpha = age > 1.9 ? 1 - (age - 1.9) / 0.5 : 1;
     g.save();
     g.globalAlpha = Math.max(0, alpha);
-    g.translate(S.width / 2, 182);
+    g.translate(725, 178);
     g.scale(pop, pop);
-    g.font = '900 42px "Arial Narrow", Arial, sans-serif';
+    g.font = '900 36px "Arial Narrow", Arial, sans-serif';
     var w = g.measureText(banner.text).width + 56;
     g.fillStyle = banner.colour || INK;
-    roundRect(g, -w / 2, -32, w, 58, 13); g.fill();
+    roundRect(g, -w / 2, -28, w, 50, 13); g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3;
-    roundRect(g, -w / 2, -32, w, 58, 13); g.stroke();
+    roundRect(g, -w / 2, -28, w, 50, 13); g.stroke();
     g.fillStyle = '#ffffff';
     g.textAlign = 'center';
-    g.fillText(banner.text, 0, 10);
+    g.fillText(banner.text, 0, 8);
     g.restore();
   }
 

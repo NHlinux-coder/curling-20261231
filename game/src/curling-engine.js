@@ -16,6 +16,22 @@
   var STONES_PER_END = 4;
   var ENDS = 6;
 
+  // Match formats: Regulation is the full 8-stone, 10-end game; Quick keeps
+  // the shorter 4-stone, 6-end match. Physics constants above never change.
+  var MODES = {
+    regulation: { name: 'regulation', label: 'REGULATION', stonesPerEnd: 8, ends: 10 },
+    quick: { name: 'quick', label: 'QUICK', stonesPerEnd: 4, ends: 6 },
+  };
+  function matchMode(name) { return MODES[name] || MODES.regulation; }
+
+  // AI skip difficulty: Club throws with a human wobble, Pro is steadier and
+  // calls the takeout earlier in the end.
+  var DIFFICULTY = {
+    club: { name: 'club', label: 'CLUB', angleError: 0.016, powerError: 0.045, takeoutAt: 0.75 },
+    pro: { name: 'pro', label: 'PRO', angleError: 0.007, powerError: 0.02, takeoutAt: 0.9 },
+  };
+  function aiDifficulty(name) { return DIFFICULTY[name] || DIFFICULTY.club; }
+
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
   function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
   function speedOf(s) { return Math.sqrt(s.vx * s.vx + s.vy * s.vy); }
@@ -172,16 +188,21 @@
 
   // AI skip: take out the shot stone when it is the opponent's and reachable,
   // draw to the button when the house is open, guard a counting stone late.
-  function aiShot(stones, team, stonesLeft, rng) {
+  function aiShot(stones, team, stonesLeft, rng, opts) {
     rng = rng || Math.random;
+    opts = opts || {};
+    var diff = aiDifficulty(opts.difficulty);
+    var perEnd = opts.stonesPerEnd || STONES_PER_END;
     var shot = shotStone(stones);
     var opp = team === 'red' ? 'yellow' : 'red';
     var mine = stones.filter(function (s) { return s.alive && s.team === team && inHouse(s); }).length;
-    var target, power, spin = (rng() < 0.5 ? -1 : 1);
-    if (shot && shot.team === opp && stonesLeft <= 3) {
+    var target, power, spin = (rng() < 0.5 ? -1 : 1), call = 'DRAW';
+    if (shot && shot.team === opp && stonesLeft <= Math.ceil(perEnd * diff.takeoutAt)) {
+      call = 'TAKEOUT';
       target = { x: shot.x, y: shot.y };
       power = powerForDistance(dist({ x: SHEET.hackX, y: SHEET.centreY }, target) + 330);
-    } else if (shot && shot.team === team && mine >= 1 && stonesLeft <= 2) {
+    } else if (shot && shot.team === team && mine >= 1 && stonesLeft <= Math.ceil(perEnd / 2)) {
+      call = 'GUARD';
       target = { x: SHEET.houseX - 235, y: SHEET.houseY + (shot.y > SHEET.houseY ? -46 : 46) };
       power = powerForDistance(dist({ x: SHEET.hackX, y: SHEET.centreY }, target));
     } else {
@@ -192,10 +213,16 @@
     var bend = spin * 46;
     var aimY = target.y - bend;
     var angle = Math.atan2(aimY - SHEET.centreY, target.x - SHEET.hackX);
-    // Human error, a little steadier in later ends is handled by the caller.
-    angle += (rng() - 0.5) * 0.016;
-    power = clamp(power + (rng() - 0.5) * 0.045, 0.08, 1);
-    return { angle: angle, power: power, spin: spin, target: target };
+    // Human error, scaled by difficulty: Pro misses by less than Club.
+    angle += (rng() - 0.5) * diff.angleError;
+    power = clamp(power + (rng() - 0.5) * diff.powerError, 0.08, 1);
+    return { angle: angle, power: power, spin: spin, target: target, call: call };
+  }
+  // Named entry the match flow uses, so the shot call reads in the outline.
+  function chooseAiShot(stones, team, stonesLeft, mode, difficulty) {
+    return aiShot(stones, team, stonesLeft, null, {
+      stonesPerEnd: matchMode(mode).stonesPerEnd, difficulty: difficulty,
+    });
   }
 
   var api = {
@@ -206,6 +233,8 @@
     throwStone: throwStone, step: step, allStopped: allStopped,
     settle: settle, inHouse: inHouse, scoreEnd: scoreEnd,
     shotStone: shotStone, previewPath: previewPath, aiShot: aiShot,
+    MODES: MODES, matchMode: matchMode,
+    DIFFICULTY: DIFFICULTY, aiDifficulty: aiDifficulty, chooseAiShot: chooseAiShot,
   };
   root.CurlingEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

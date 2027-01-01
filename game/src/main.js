@@ -1,5 +1,7 @@
-// main.js — match flow: aim, charge, deliver, sweep, AI skip, ends, hammer,
-// scoreboard, menus. You throw RED; the AI skip throws YELLOW.
+// main.js — match flow: Regulation 8-stone/10-end and Quick 4/6 modes,
+// Club/Pro AI difficulty, 2-player hotseat, aim, charge, deliver, sweep,
+// ends, hammer, scoreboard, menus. You throw RED; the AI skip throws
+// YELLOW, or a second player throws YELLOW in hotseat.
 (function () {
   'use strict';
   var E = window.CurlingEngine, S = E.SHEET, R = window.IceRenderer, A = window.BrushAudio;
@@ -10,8 +12,10 @@
     phase: 'menu',           // menu | aim | charging | sliding | aiAim | endScore | matchEnd
     paused: false, help: false,
     stones: [], current: null, turn: 'red', hammer: 'yellow',
+    mode: 'regulation', difficulty: 'club', hotseat: false,
+    stonesPerEnd: 8, endsTotal: 10, modeLabel: 'REGULATION · 8 STONES · 10 ENDS · CLUB',
     end: 1, extraEnd: false, ends: [], score: { red: 0, yellow: 0 },
-    stonesLeft: { red: E.STONES_PER_END, yellow: E.STONES_PER_END },
+    stonesLeft: { red: 8, yellow: 8 },
     thrownThisEnd: 0,
     angle: 0, power: 0.57, spin: 1, chargeDir: 1,
     aimPoint: { x: S.houseX, y: S.houseY },
@@ -23,6 +27,18 @@
   };
 
   function other(team) { return team === 'red' ? 'yellow' : 'red'; }
+  // A human throws RED always, and YELLOW too in 2-player hotseat.
+  function humanTurn() { return st.hotseat || st.turn === 'red'; }
+  function applyMatchMode(mode, difficulty, hotseat) {
+    var m = E.matchMode(mode);
+    st.mode = m.name; st.difficulty = E.aiDifficulty(difficulty).name;
+    st.hotseat = !!hotseat;
+    st.stonesPerEnd = m.stonesPerEnd; st.endsTotal = m.ends;
+    st.modeLabel = m.label + ' · ' + m.stonesPerEnd + ' STONES · ' + m.ends + ' ENDS · ' +
+      (st.hotseat ? '2P HOTSEAT' : E.aiDifficulty(st.difficulty).label);
+  }
+  function startRegulationMatch() { applyMatchMode('regulation', st.difficulty, st.hotseat); newMatch(); }
+  function startQuickMatch() { applyMatchMode('quick', st.difficulty, st.hotseat); newMatch(); }
   function banner(text, colour) { st.banner = { text: text, colour: colour || R.INK, t: performance.now() }; }
   function spray(x, y, n, power) {
     for (var i = 0; i < n; i++) {
@@ -35,15 +51,15 @@
     st.score = { red: 0, yellow: 0 };
     st.ends = [];
     st.end = 1; st.extraEnd = false;
-    st.hammer = 'yellow';           // AI has last stone in end 1; you open.
+    st.hammer = 'yellow';           // Yellow has last stone in end 1; red opens.
     startEnd();
-    banner('END 1 — YOU THROW FIRST', R.RED);
+    banner('END 1 — RED THROWS FIRST', R.RED);
   }
 
   function startEnd() {
     st.stones = [];
     st.trail = [];
-    st.stonesLeft = { red: E.STONES_PER_END, yellow: E.STONES_PER_END };
+    st.stonesLeft = { red: st.stonesPerEnd, yellow: st.stonesPerEnd };
     st.thrownThisEnd = 0;
     st.turn = other(st.hammer);     // non-hammer throws first, hammer last
     beginTurn();
@@ -54,19 +70,19 @@
     st.current.angle = 0.4;
     st.sweeping = false; st.sweepLevel = 0;
     st.brush.visible = false;
-    if (st.turn === 'red') {
+    if (humanTurn()) {
       st.phase = 'aim';
       st.power = 0.57; st.spin = 1; st.angle = -0.045;
-      st.hint = 'Mouse aims · A/D curl · HOLD mouse or SPACE for weight, release to throw';
+      st.hint = st.turn.toUpperCase() + ' to throw · Mouse aims · A/D curl · HOLD for weight, release to throw';
       updatePreview();
     } else {
       st.phase = 'aiAim';
       st.aiTimer = 1.15;
       var left = st.stonesLeft.yellow;
-      st.aiPlan = E.aiShot(st.stones, 'yellow', left);
+      st.aiPlan = E.chooseAiShot(st.stones, 'yellow', left, st.mode, st.difficulty);
       st.angle = st.aiPlan.angle; st.power = st.aiPlan.power; st.spin = st.aiPlan.spin;
       st.aimPoint = st.aiPlan.target;
-      st.hint = 'Yellow skip is calling the shot…';
+      st.hint = 'Yellow skip calls: ' + st.aiPlan.call + '…';
       updatePreview();
     }
   }
@@ -85,8 +101,8 @@
     st.phase = 'sliding';
     st.settleTimer = 0;
     st.preview = null;
-    st.hint = st.turn === 'red'
-      ? 'SWEEP: hold mouse / SPACE and scrub the brush in front of your stone'
+    st.hint = humanTurn()
+      ? 'SWEEP: hold mouse / SPACE and scrub the brush in front of the stone'
       : 'Yellow stone away — watch the curl';
     A.unlock(); A.release();
     spray(S.hackX, S.centreY, 10, 0.6);
@@ -104,7 +120,7 @@
     }
     st.current = null;
     st.brush.visible = false;
-    if (st.thrownThisEnd >= E.STONES_PER_END * 2) {
+    if (st.thrownThisEnd >= st.stonesPerEnd * 2) {
       scoreTheEnd();
     } else {
       st.turn = other(st.turn);
@@ -128,6 +144,7 @@
       A.blank();
     }
     st.ends[st.end - 1] = rec;
+    st.trail = [];
     st.phase = 'endScore';
     st.hint = '';
     showEndPanel(result);
@@ -136,8 +153,8 @@
   function nextEnd() {
     hidePanels();
     var tied = st.score.red === st.score.yellow;
-    if (st.end >= E.ENDS && !tied) { matchOver(); return; }
-    if (st.end >= E.ENDS && tied) { st.extraEnd = true; }
+    if (st.end >= st.endsTotal && !tied) { matchOver(); return; }
+    if (st.end >= st.endsTotal && tied) { st.extraEnd = true; }
     st.end++;
     startEnd();
     banner((st.extraEnd ? 'EXTRA END' : 'END ' + st.end) + ' — ' + st.hammer.toUpperCase() + ' HAS HAMMER', R.INK);
@@ -151,7 +168,9 @@
       localStorage.setItem('button-brush-best', String(st.best));
     }
     if (won) A.win();
-    document.getElementById('final-title').textContent = won ? 'YOU WIN THE GRANITE CUP' : 'YELLOW TAKES THE CUP';
+    document.getElementById('final-title').textContent = st.hotseat
+      ? (won ? 'RED WINS THE GRANITE CUP' : 'YELLOW WINS THE GRANITE CUP')
+      : (won ? 'YOU WIN THE GRANITE CUP' : 'YELLOW TAKES THE CUP');
     document.getElementById('final-line').textContent =
       'RED ' + st.score.red + ' — ' + st.score.yellow + ' YELLOW over ' + st.end + ' ends' +
       (st.best ? ' · your best winning score: ' + st.best : '');
@@ -180,7 +199,7 @@
       'RED ' + st.score.red + ' — ' + st.score.yellow + ' YELLOW · hammer next end: ' +
       (result.team ? other(result.team).toUpperCase() : st.hammer.toUpperCase() + ' (kept)');
     document.getElementById('end-table-2').innerHTML = endTableHtml();
-    var last = st.end >= E.ENDS && st.score.red !== st.score.yellow;
+    var last = st.end >= st.endsTotal && st.score.red !== st.score.yellow;
     document.getElementById('btn-next-end').textContent = last ? 'SEE FINAL RESULT' : 'NEXT END →';
     show('panel-end');
   }
@@ -196,6 +215,20 @@
   document.getElementById('btn-play').addEventListener('click', function () {
     A.unlock(); A.click(); hidePanels(); newMatch();
   });
+  // Mode / difficulty / hotseat selectors on the menu.
+  function wireSelectors(attr, apply) {
+    var btns = document.querySelectorAll('[data-' + attr + ']');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        A.unlock(); A.click();
+        btns.forEach(function (o) { o.classList.toggle('sel', o === b); });
+        apply(b.getAttribute('data-' + attr));
+      });
+    });
+  }
+  wireSelectors('mode', function (v) { applyMatchMode(v, st.difficulty, st.hotseat); });
+  wireSelectors('difficulty', function (v) { applyMatchMode(st.mode, v, st.hotseat); });
+  wireSelectors('players', function (v) { applyMatchMode(st.mode, st.difficulty, v === 'hotseat'); });
   document.getElementById('btn-how').addEventListener('click', function () { A.click(); show('panel-help'); });
   document.getElementById('btn-help-back').addEventListener('click', function () {
     A.click(); show(st.phase === 'menu' ? 'panel-menu' : 'none');
@@ -236,7 +269,7 @@
     st.pointer.speed = Math.min(1, Math.hypot(dx, dy) / 26);
     st.pointer.lastX = p.x; st.pointer.lastY = p.y;
     st.pointer.x = p.x; st.pointer.y = p.y;
-    if (st.phase === 'aim' && st.turn === 'red' && !st.paused) {
+    if (st.phase === 'aim' && humanTurn() && !st.paused) {
       st.aimPoint = { x: E.clamp(p.x, S.hogX, S.iceRight - 30), y: E.clamp(p.y, S.iceTop + 30, S.iceBottom - 30) };
       st.angle = E.clamp(Math.atan2(st.aimPoint.y - S.centreY, st.aimPoint.x - S.hackX), -0.24, 0.24);
       updatePreview();
@@ -248,7 +281,7 @@
     st.pointer.down = true;
     var p = toSheet(ev); st.pointer.x = p.x; st.pointer.y = p.y;
     if (st.paused) return;
-    if (st.phase === 'aim' && st.turn === 'red') {
+    if (st.phase === 'aim' && humanTurn()) {
       st.phase = 'charging';
       st.power = 0.08; st.chargeDir = 1;
       st.hint = 'Release to throw — draw weight sits in the amber zone';
@@ -274,7 +307,7 @@
       return;
     }
     st.keys[k] = true;
-    if (st.phase === 'aim' && st.turn === 'red') {
+    if (st.phase === 'aim' && humanTurn()) {
       if (k === 'a' || k === 'arrowleft') { st.spin = E.clamp(st.spin - 0.5, -2, 2); updatePreview(); }
       if (k === 'd' || k === 'arrowright') { st.spin = E.clamp(st.spin + 0.5, -2, 2); updatePreview(); }
       if (k === 'w' || k === 'arrowup') { st.angle = E.clamp(st.angle - 0.006, -0.24, 0.24); syncAimPoint(); updatePreview(); }
@@ -336,7 +369,7 @@
       // Sweeping: your brush (pointer) or SPACE; the AI sweeps its own stone
       // when it looks light.
       var wantSweep = false, brushX = 0, brushY = 0;
-      if (st.turn === 'red') {
+      if (humanTurn()) {
         brushX = st.pointer.x; brushY = st.pointer.y;
         var nearStone = Math.hypot(brushX - stone.x, brushY - stone.y) < 190;
         wantSweep = (st.pointer.down && nearStone) || !!st.keys[' '];
@@ -347,7 +380,7 @@
         wantSweep = stone.x + remaining < S.houseX - 40 && speed > 60;
         brushX = stone.x + 52; brushY = stone.y + Math.sin(now / 55) * 30;
       }
-      var scrub = st.turn === 'red' && !st.keys[' '] ? 0.35 + st.pointer.speed * 0.85 : 0.9;
+      var scrub = humanTurn() && !st.keys[' '] ? 0.35 + st.pointer.speed * 0.85 : 0.9;
       st.sweepLevel += ((wantSweep ? scrub : 0) - st.sweepLevel) * Math.min(1, dt * 9);
       st.sweeping = st.sweepLevel > 0.18 && E.speedOf(stone) > 30;
       st.brush.visible = E.speedOf(stone) > 20;
@@ -405,26 +438,31 @@
   }
   function shotScene(name) {
     hidePanels();
+    applyMatchMode('regulation', 'pro', false);
     st.score = { red: 4, yellow: 3 };
     st.ends = [{ red: 2, yellow: 0 }, { red: 0, yellow: 2 }, { red: 2, yellow: 1 }];
     st.end = 4; st.hammer = 'red'; st.turn = 'red';
-    st.stones = []; st.particles = [];
+    st.stones = []; st.particles = []; st.trail = [];
+    st.brush.visible = false; st.sweeping = false;
     if (name === 'cover') {
-      // Mid-end: guards up, shot stone contested, you are aiming the draw.
+      // Regulation mid-end: guards up, shot stone contested, aiming the draw
+      // with three stones each still in hand (8 pips on the board).
       placeStone('yellow', 1006, 462, 0.7);
       placeStone('red', 952, 408, 2.1);
       placeStone('yellow', 1084, 386, 1.2);
       placeStone('red', 896, 512, 0.2);
       placeStone('yellow', 806, 492, 2.8);
       placeStone('red', 742, 382, 1.6);
-      st.stonesLeft = { red: 1, yellow: 1 };
-      st.thrownThisEnd = 6;
-      seedTrail([[210, 437], [330, 430], [470, 424], [600, 420], [700, 414], [742, 404]], 3);
+      placeStone('yellow', 700, 540, 0.4);
+      placeStone('red', 640, 470, 2.4);
+      st.stonesLeft = { red: 3, yellow: 3 };
+      st.thrownThisEnd = 10;
+      seedTrail([[210, 437], [330, 430], [470, 424], [600, 420], [700, 414], [800, 410], [896, 408]], 2);
       st.current = E.makeStone('red', S.hackX, S.centreY);
       st.phase = 'aim'; st.angle = -0.028; st.power = 0.60; st.spin = 1;
       st.aimPoint = { x: 985, y: 412 };
-      st.hint = 'Mouse aims · A/D curl · HOLD mouse or SPACE for weight, release to throw';
-      banner('END 4 — RED HAS HAMMER', R.RED);
+      st.hint = 'RED to throw · Mouse aims · A/D curl · HOLD for weight, release to throw';
+      banner('END 4 · HAMMER RED', R.RED);
       updatePreview();
     } else if (name === 'sweep') {
       placeStone('yellow', 1018, 448, 0.9);
@@ -432,33 +470,78 @@
       placeStone('yellow', 1092, 402, 1.1);
       placeStone('red', 872, 520, 0.3);
       placeStone('yellow', 782, 500, 2.6);
-      st.stonesLeft = { red: 1, yellow: 1 };
-      st.thrownThisEnd = 5;
+      placeStone('red', 700, 372, 1.8);
+      st.stonesLeft = { red: 3, yellow: 2 };
+      st.thrownThisEnd = 11;
       var cur = placeStone('red', 668, 452, 0.8);
       cur.vx = 215; cur.vy = 14; cur.spin = 1;
       st.current = cur;
       st.phase = 'sliding';
-      seedTrail([[200, 436], [300, 434], [410, 436], [510, 442], [590, 448], [648, 452]], 2);
-      st.brush = { visible: true, x: 728, y: 430, angle: 0.06, active: true, sway: 0.8, team: 'red' };
+      seedTrail([[200, 436], [300, 434], [410, 436], [510, 442], [590, 448], [648, 452]], 1);
+      // Brush head squarely in front of the stone, on its line of travel.
+      st.brush = { visible: true, x: 726, y: 456, angle: 0.06, active: true, sway: 0.8, team: 'red' };
       st.sweeping = true; st.sweepLevel = 0.86;
-      st.pointer.x = 728; st.pointer.y = 430; st.pointer.down = true;
-      st.hint = 'SWEEP: hold mouse / SPACE and scrub the brush in front of your stone';
+      st.pointer.x = 726; st.pointer.y = 456; st.pointer.down = true;
+      st.hint = 'SWEEP: hold mouse / SPACE and scrub the brush in front of the stone';
       banner('HURRY HARD!', R.RED);
     } else if (name === 'score') {
+      // End 7 complete, trail cleared before the panel, 10-end table filling.
+      st.end = 7;
+      st.score = { red: 7, yellow: 5 };
+      st.ends = [
+        { red: 2, yellow: 0 }, { red: 0, yellow: 2 }, { red: 2, yellow: 1 },
+        { red: 0, yellow: 1 }, { red: 1, yellow: 0 }, { red: 0, yellow: 1 },
+        { red: 2, yellow: 0 },
+      ];
       placeStone('red', 968, 424, 0.5);
       placeStone('red', 1014, 472, 1.9);
       placeStone('yellow', 1046, 398, 2.7);
       placeStone('yellow', 906, 500, 1.3);
       placeStone('red', 1102, 486, 0.1);
+      placeStone('yellow', 820, 420, 2.2);
       st.stonesLeft = { red: 0, yellow: 0 };
-      st.thrownThisEnd = 8;
-      seedTrail([[220, 438], [380, 432], [560, 430], [730, 428], [880, 426], [968, 424]], 2);
+      st.thrownThisEnd = 16;
+      st.trail = [];
       st.phase = 'endScore';
       st.hint = '';
-      st.score = { red: 6, yellow: 3 };
-      st.ends = [{ red: 2, yellow: 0 }, { red: 0, yellow: 2 }, { red: 2, yellow: 1 }, { red: 2, yellow: 0 }];
       st.hammer = 'yellow';
       showEndPanel({ team: 'red', points: 2 });
+    } else if (name === 'takeout') {
+      // End 8: red drives the yellow shot stone out of the house.
+      st.end = 8;
+      st.score = { red: 7, yellow: 6 };
+      st.ends = [
+        { red: 2, yellow: 0 }, { red: 0, yellow: 2 }, { red: 2, yellow: 1 },
+        { red: 0, yellow: 1 }, { red: 1, yellow: 0 }, { red: 0, yellow: 1 },
+        { red: 2, yellow: 0 }, { red: 0, yellow: 1 },
+      ];
+      st.hammer = 'red';
+      var struck = placeStone('yellow', 992, 440, 1.1);
+      struck.vx = 300; struck.vy = 26;
+      var striker = placeStone('red', 952, 432, 0.6);
+      striker.vx = 120; striker.vy = 8; striker.spin = 1;
+      placeStone('red', 896, 512, 0.2);
+      placeStone('yellow', 806, 492, 2.8);
+      placeStone('red', 742, 382, 1.6);
+      placeStone('yellow', 1084, 386, 1.2);
+      st.current = striker;
+      st.stonesLeft = { red: 1, yellow: 1 };
+      st.thrownThisEnd = 14;
+      seedTrail([[210, 437], [380, 434], [560, 432], [720, 431], [860, 431], [940, 432]], 2);
+      // Ice spray bursting from the contact point.
+      for (var i = 0; i < 42; i++) {
+        var a = Math.random() * 6.283, v = 60 + Math.random() * 240;
+        st.particles.push({
+          x: 972, y: 436, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+          r: 1.6 + Math.random() * 3.2, life: 0.75 + Math.random() * 0.25,
+        });
+      }
+      st.brush = { visible: true, x: 1006, y: 492, angle: 0.1, active: true, sway: -0.6, team: 'red' };
+      st.pointer.x = 1006; st.pointer.y = 492; st.pointer.down = true;
+      st.sweeping = true; st.sweepLevel = 0.7;
+      st.phase = 'sliding';
+      st.hint = 'SWEEP: hold mouse / SPACE and scrub the brush in front of the stone';
+      banner('TAKEOUT!', R.RED);
     }
   }
 
@@ -468,7 +551,7 @@
   } else {
     // Menu over a dressed sheet so the first frame already reads as curling.
     st.score = { red: 0, yellow: 0 };
-    st.stonesLeft = { red: 4, yellow: 4 };
+    st.stonesLeft = { red: 8, yellow: 8 };
     placeStone('red', 962, 416, 0.6);
     placeStone('yellow', 1018, 466, 2.2);
     placeStone('yellow', 806, 486, 1.4);
@@ -479,7 +562,9 @@
   }
 
   // Test hooks for the headless playtest (state only, no shortcuts in play).
-  window.__curling = { state: st, newMatch: newMatch, deliver: deliver, engine: E };
+  window.__curling = { state: st, newMatch: newMatch, deliver: deliver, engine: E,
+    applyMatchMode: applyMatchMode, startRegulationMatch: startRegulationMatch,
+    startQuickMatch: startQuickMatch, humanTurn: humanTurn };
 
   requestAnimationFrame(frame);
 })();
